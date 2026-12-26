@@ -6,6 +6,17 @@ const lim = (a, b, x) => Math.min(b, Math.max(a, x)), PI = Math.PI;
 const azar = s => () => (s = s * 16807 % 2147483647) / 2147483647;
 const C = { grafito: '#34343a', rojo: '#ee5340', azul: '#2f6fdc', sol: '#f7b81f', verde: '#2aa36b', rosa: '#ef6f9f', mar: '#1fa6b5' };
 
+/* ---------- sonido: el roce sigue al lapiz; nace apagado y no descarga nada hasta que lo piden ---------- */
+const VOCES = { linea: [.23, 5], colorear: [.17, 3.8704], escribir: [.23, 5.82] }, oido = { ctx: null, v: null, on: false, calla: () => false, z: 0 };
+function voz(tipo, f, x = W / 2) { if (!oido.on || !oido.v || document.hidden || oido.calla()) return; const { ctx } = oido, t = ctx.currentTime, v = oido.v[tipo]; if (ctx.state !== 'running') ctx.resume(); else if (t - v.t < .032) return; v.t = t; f = lim(0, 1, f); // con 30 avisos por segundo sobra
+  v.g.cancelScheduledValues(t); v.g.setTargetAtTime(f * VOCES[tipo][0], t, .05); v.g.setTargetAtTime(0, t + .085, .08); // si nadie lo mueve, calla
+  v.r.setTargetAtTime(.84 + .18 * f, t, .06); v.f.setTargetAtTime(1800 + 2900 * f, t, .06); v.p.setTargetAtTime(lim(-.5, .5, (x / W - .5) * .9), t, .06);
+  clearTimeout(oido.z); oido.z = setTimeout(() => ctx.suspend(), 2500); }
+const oir = (e, tipo, f) => { const r = e.getBoundingClientRect(); if (r.right > 0 && r.left < W && r.bottom > 0 && r.top < innerHeight) voz(tipo, f, (r.left + r.right) / 2); }; // lo que no se ve no suena
+async function encender() { const ctx = oido.ctx ||= new AudioContext(); ctx.resume(); if (oido.v) return; const v = {};
+  await Promise.all(Object.entries(VOCES).map(async ([n, [, dura]]) => { const r = await fetch(`assets/sonidos/${n}.mp3`); if (!r.ok) throw r.status; const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), p = ctx.createStereoPanner(); s.buffer = await ctx.decodeAudioData(await r.arrayBuffer());
+    s.loop = true; s.loopStart = .13; s.loopEnd = .13 + dura; f.type = 'lowpass'; f.Q.value = .4; g.gain.value = 0; s.connect(f).connect(g).connect(p).connect(ctx.destination); s.start(0, Math.random() * dura); v[n] = { t: 0, g: g.gain, r: s.playbackRate, f: f.frequency, p: p.pan }; })); oido.v = v; }
+
 /* ---------- papel y mina ---------- */
 const N = 256, poro = (() => { // relieve del papel: la mina solo pinta en lo alto
   const r = azar(11), a = Float32Array.from({ length: N * N }, r), b = new Float32Array(N * N);
@@ -104,7 +115,7 @@ async function redactar(els, ms, mio) { const pal = els.flatMap(e => [...e.query
   await animar(ms, p => { const meta = p * total;
     while (i < pal.length) { const s = pal[i], l = s.textContent.length + 1, f = lim(0, 1, (meta - hecho) / l);
       if (f >= 1 || p >= 1) { s.classList.remove('no'); s.style.clipPath = ''; hecho += l; i++; continue; }
-      s.style.clipPath = `inset(0 ${100 - f * 100}% 0 0)`; if (turno === mio) { const r = s.getBoundingClientRect(); punta(r.left + r.width * f, r.top + r.height * (.55 + .2 * Math.sin(meta * 2.4)), Math.sin(meta * 2.4) * 3); } break; } }); }
+      s.style.clipPath = `inset(0 ${100 - f * 100}% 0 0)`; if (oido.on) oir(s, 'escribir', turno === mio ? .95 : .6); if (turno === mio) { const r = s.getBoundingClientRect(); punta(r.left + r.width * f, r.top + r.height * (.55 + .2 * Math.sin(meta * 2.4)), Math.sin(meta * 2.4) * 3); } break; } }); }
 
 /* ---------- hojas: solo viven en memoria los pliegos cercanos a la pantalla ---------- */
 class Hoja {
@@ -121,7 +132,7 @@ class Hoja {
     if (d < 1 && !p.k) { p.k = document.createElement('canvas'); p.k.className = 'pliego'; p.k.setAttribute('aria-hidden', 'true'); p.c = lienzo(p.k, p.x, p.y, p.w, p.h, this.tope); this.repasa(p); this.caja.prepend(p.k); }
     else if (d > 2 && p.k) { p.k.width = 0; p.k.remove(); p.k = p.c = null; } } }
 }
-const recorrer = (hoja, lista, ms, sigue = () => true) => { const T = lista.reduce((s, t) => s + t.q.length, 0); return animar(ms, p => { if (!sigue()) return; let n = T * p; for (const t of lista) { if (n <= 0) break; hoja.avanza(t, Math.round(lim(0, t.q.length - 1, n))); n -= t.q.length; } }); };
+const recorrer = (hoja, lista, ms, tipo, x) => { const T = lista.reduce((s, t) => s + t.q.length, 0); return animar(ms, p => { if (tipo && oido.on && lista.length && p < 1) voz(tipo, .7, x?.()); let n = T * p; for (const t of lista) { if (n <= 0) break; hoja.avanza(t, Math.round(lim(0, t.q.length - 1, n))); n -= t.q.length; } }); };
 function garabato(P, paso, a, s = 3) { // zigzag de lapiz de color dentro de una forma
   const co = Math.cos(a), si = Math.sin(a), G = P.map(([x, y]) => [x * co + y * si, y * co - x * si]), v = G.map(p => p[1]), r = azar(s), o = []; let lado = 0;
   for (let y = Math.min(...v) + paso * .5; y < Math.max(...v); y += paso * .5) { const xs = []; G.forEach((p, i) => { const q = G[(i + 1) % G.length]; if ((p[1] > y) !== (q[1] > y)) xs.push(p[0] + (y - p[1]) / (q[1] - p[1]) * (q[0] - p[0])); }); if (xs.length < 2) continue;
@@ -151,13 +162,13 @@ const DIB = [
 const RUEDA = ['rojo', 'sol', 'verde', 'mar', 'azul', 'rosa'];
 const memoria = new Map(); // que dibujos ya se hicieron y cuantas veces se cambio su color
 class Dibujo {
-  constructor(id, hoja, x, y, e, d, indice) { this.id = id; this.hoja = hoja; this.indice = indice; const m = R => R.map(([a, b]) => [x + a * e, y + b * e]), g = memoria.get(id);
+  constructor(id, hoja, x, y, e, d, indice) { this.x = () => this.lamina ? this.lamina.el.getBoundingClientRect().left + this.lamina.el.offsetWidth / 2 : hoja.caja.getBoundingClientRect().left + x + e / 2; this.id = id; this.hoja = hoja; this.indice = indice; const m = R => R.map(([a, b]) => [x + a * e, y + b * e]), g = memoria.get(id);
     this.extra = d.extra.map(([p, c], i) => hoja.suma({ q: curva(m(p)), w: Math.max(2.4, e * .0075), color: C[c], semilla: i * 7, afila: 6 }));
     this.color = d.color.map(([p, c], i) => { const P = m(p), l = P.map(q => q[1]), t = Math.max(...l) - Math.min(...l), paso = lim(6, 15, t * .075); return hoja.suma({ q: garabato(P, paso, -.75, i + 3), w: paso * .82, fibras: 4, base: c, color: C[c], fuerza: .6, bajo: true, afila: 0, semilla: i * 5 }); });
     if (g !== undefined) { for (const t of [...this.extra, ...this.color]) t.hecho = t.q.length - 1; this.tinta(g); } }
   tinta(g) { for (const t of this.color) t.color = C[RUEDA[(RUEDA.indexOf(t.base) + g) % 6]]; }
-  async hacer() { if (memoria.has(this.id)) return; memoria.set(this.id, 0); if (this.extra.length) await recorrer(this.hoja, this.extra, 900); await recorrer(this.hoja, this.color, 800); }
-  async otro() { if (!memoria.has(this.id) || this.ocupado) return; this.ocupado = true; const g = memoria.get(this.id) + 1; memoria.set(this.id, g); for (const t of this.color) t.hecho = 0; this.tinta(g); for (const t of this.color) this.hoja.borra(t.lim); await recorrer(this.hoja, this.color, 700); this.ocupado = false; }
+  async hacer() { if (memoria.has(this.id)) return; memoria.set(this.id, 0); const x = () => this.x?.(); if (this.extra.length) await recorrer(this.hoja, this.extra, 900, 'escribir', x); await recorrer(this.hoja, this.color, 800, 'colorear', x); }
+  async otro() { if (!memoria.has(this.id) || this.ocupado) return; this.ocupado = true; const g = memoria.get(this.id) + 1; memoria.set(this.id, g); for (const t of this.color) t.hecho = 0; this.tinta(g); for (const t of this.color) this.hoja.borra(t.lim); await recorrer(this.hoja, this.color, 700, 'colorear', () => this.x?.()); this.ocupado = false; }
 }
 
 /* ---------- fotos: nacen como boceto y se colorean a trazos ---------- */
@@ -167,7 +178,7 @@ class Lamina {
     const w = Math.round(this.el.offsetWidth * Math.min(devicePixelRatio || 1, 1.5)), h = Math.round(w * this.el.offsetHeight / this.el.offsetWidth); const b = new Image(); b.src = this.img.getAttribute('src').replace('lapiz-foto', 'boceto-foto').replace('assets/video', 'assets/boceto-video'); try { await b.decode(); } catch { this.el.classList.add('color'); this.fin = true; return; }
     this.k = document.createElement('canvas'); this.k.width = w; this.k.height = h; const x = this.k.getContext('2d'); x.fillStyle = '#f6f5f0'; x.fillRect(0, 0, w, h); x.globalCompositeOperation = 'multiply'; x.drawImage(b, 0, 0, w, h); x.globalCompositeOperation = 'source-over'; x.fillStyle = x.createPattern(teselas.grano ||= mosaico('#f6f5f0', .08, -1.05), 'repeat'); x.fillRect(0, 0, w, h); this.img.after(this.k); })(); }
   async colorear() { if (this.va) return this.va; return this.va = (async () => { await this.preparar(); if (this.fin) return; const { k } = this, w = k.width, h = k.height, x = k.getContext('2d'), paso = w / 6.5, q = garabato([[-paso, -paso], [w + paso, -paso], [w + paso, h + paso], [-paso, h + paso]], paso, -.8, 5), t = x.createPattern(this.img, 'no-repeat'); t.setTransform(new DOMMatrix().scale(w / this.img.naturalWidth, h / this.img.naturalHeight)); let a = 0;
-    await animar(1000, p => { const b = Math.round((q.length - 1) * p); trazar(x, q, a, b, { w: paso * .74, fibras: 7, tinta: t }); a = b; });
+    await animar(1000, p => { const b = Math.round((q.length - 1) * p); trazar(x, q, a, b, { w: paso * .74, fibras: 7, tinta: t }); a = b; if (oido.on && p < 1) oir(this.el, 'colorear', .72); });
     this.el.classList.add('color'); this.fin = true; setTimeout(() => { k.width = 0; k.remove(); this.k = null; }, 900); })(); }
 }
 
@@ -260,7 +271,8 @@ function pintarUno(n) { const a = uno.hecho, b = n, t = { w: uno.w, afila: 14 };
 function pintarRelleno(a, b) { trazar(cr, relleno, a, b, { w: 11, fibras: 5, tinta: mina(cr, C.sol, .62) }); }
 
 /* ---------- desplazamiento ---------- */
-let abierta = false, corre = false, intro = true;
+let abierta = false, corre = false, intro = true, reloj = 0;
+const roce = (l, i, v, nueva) => { const s = l.q[Math.round(l.ido)]; voz('linea', Math.min(1, v / 5) ** .6 * (nueva ? 1 : .35) * (.8 + ruido(l.ido * .11) * .5), s[0] - (i === 1 ? F1.tx : i === 2 ? F2.tx : 0)); }; // sobre lo ya trazado apenas roza
 const hasta = (l, v) => { let a = 0, b = l.q.length - 1; while (a < b) { const m = a + b + 1 >> 1; l.clave[m] <= v ? a = m : b = m - 1; } return a; };
 const colocar = () => { for (const f of [F1, F2]) { f.a = lim(0, 1, (scrollY - f.top - f.espera) / f.viaje); f.tx = (f.dir > 0 ? f.a : 1 - f.a) * (f.T - W); f.tira.style.transform = `translate3d(${-f.tx}px,0,0)`; f.dy = scrollY < f.top ? f.top - scrollY : Math.min(0, f.top + f.alto - A - scrollY); f.ve = Math.abs(f.dy) < A; if (Math.abs(f.dy) < A * 1.6) f.hoja.cerca(f.tx, 0, f.tx + W, A); else f.hoja.cerca(-1e7, 0, -1e7, 0); }
   const y = scrollY - F4.top; F4.ve = y > -A; F4.hoja.cerca(0, y, W, y + A); };
@@ -270,13 +282,13 @@ function cuadro() { corre = false; const y = scrollY, fin = y > raiz.scrollHeigh
     [dos, F1.ve, y - F1.top < F1.espera * .75 ? 0 : F1.a > .985 ? 1e9 : hasta(dos, F1.tx + W * (alto ? .8 : .84)), n => F1.hoja.avanza(dos, n)],
     [tres, F2.ve, y < F2.top - A * .5 ? 0 : F2.a > .985 ? 1e9 : hasta(tres, -(F2.tx + W * ((alto ? .2 : .26) + (alto ? -.2 : .23) * (1 - Math.min(1, F2.a * 7))))), n => F2.hoja.avanza(tres, n)],
     [cuatro, F4.ve, y < F4.top - A * .6 ? 0 : fin ? 1e9 : cuatro.hitos.reduce((v, [h, i]) => y - F4.top + A * .4 > h ? Math.max(v, i) : v, hasta(cuatro, y - F4.top + A * .74)), n => F4.hoja.avanza(cuatro, n)]];
-  let vivo = false, duena = 0; metas.forEach(([l, ve, meta, pinta], i) => { meta = Math.min(meta, l.q.length - 1); const d = meta - l.ido, v = Math.max(3, Math.abs(d) * .085); l.ido = quieta || !ve || Math.abs(d) <= v ? meta : l.ido + Math.sign(d) * Math.min(v, i ? 60 : 42); if (l.ido !== meta) vivo = true; pinta(Math.round(l.ido)); if (l.ido > 0) duena = i; });
+  let vivo = false, duena = 0; const ahora = performance.now(), dt = lim(8, 50, ahora - reloj); reloj = ahora; metas.forEach(([l, ve, meta, pinta], i) => { meta = Math.min(meta, l.q.length - 1); const antes = l.ido, tinta0 = l.hecho, d = meta - l.ido, v = Math.max(3, Math.abs(d) * .085); l.ido = quieta || !ve || Math.abs(d) <= v ? meta : l.ido + Math.sign(d) * Math.min(v, i ? 60 : 42); if (l.ido !== meta) vivo = true; pinta(Math.round(l.ido)); if (oido.on && ve && l.ido !== antes) roce(l, i, Math.abs(l.ido - antes) * 3 / dt, l.hecho > tinta0); if (l.ido > 0) duena = i; });
   raiz.classList.toggle('llego', uno.hecho >= uno.q.length - 1);
   if (dos.ido > 0 && !abierta && F1.tx > W * .06) abrir(true);
   for (const d of dibujos) if (!memoria.has(d.id)) { if (d.lamina) { if (F2.ve) { const b = d.lamina.el.getBoundingClientRect(); if (b.right > W * .12 && b.left < W * .86 && b.top < A * .7) d.hacer(); } } else if (F1.ve && dos.hecho >= d.indice) d.hacer(); }
   for (let i = pendientes.length; i--;) { const b = pendientes[i].e.getBoundingClientRect(); if (b.left < W * .8 && b.right > W * .1 && b.top < A * .82 && b.bottom > 0) { redactar(pendientes[i].t, Math.min(1500, 300 + pendientes[i].e.textContent.length * 9), -1); pendientes.splice(i, 1); } }
   for (const l of laminas) if (!l.fin) { const b = l.el.getBoundingClientRect(); if (b.left < W * 1.7 && b.right > -W * .7 && b.top < A * 1.7 && b.bottom > -A * .7) { l.preparar(); const mx = (b.left + b.right) / 2, my = (b.top + b.bottom) / 2; if (mx > W * .16 && mx < W * .72 + (l.el.matches('.telefono') ? W : 0) && my > A * .1 && my < A * .72) l.colorear(); } }
-  if (!memoria.has('ag') && cita.getBoundingClientRect().top < A * .55) { memoria.set('ag', 1); cita.classList.add('vista'); redactar([...cita.querySelectorAll('.escrito')], 1300, -1); recorrer(F4.hoja, anillas, 700); }
+  if (!memoria.has('ag') && cita.getBoundingClientRect().top < A * .55) { memoria.set('ag', 1); cita.classList.add('vista'); redactar([...cita.querySelectorAll('.escrito')], 1300, -1); recorrer(F4.hoja, anillas, 700, 'escribir'); }
   aqui();
   if (!turno) { const l = metas[duena][0], s = l.q[Math.round(l.ido)]; duena === 0 ? punta(s[0] - (y >= A ? F1.tx : 0), s[1] - A + F1.dy) : duena === 3 ? punta(s[0], s[1] - y + F4.top) : punta(s[0] - (duena === 1 ? F1 : F2).tx, s[1] + (duena === 1 ? F1 : F2).dy); }
   if (vivo) mover(); }
@@ -296,7 +308,7 @@ for (const f of [F1, F2]) { const v = f.sec.querySelector('.ventana'), k = () =>
 /* ---------- presionar ---------- */
 async function abrir(solo) { if (abierta) return; abierta = true; raiz.classList.add('abierta'); foto.setAttribute('aria-expanded', 'true'); const mio = solo ? -1 : (turno = 2);
   if (mio === 2) pinta(C.sol); let hecho = 0; const n = relleno.length - 1;
-  await animar(solo ? 500 : 950, p => { const b = Math.min(relleno.length - 1, Math.round(n * p)); pintarRelleno(hecho, b); hecho = b; if (turno === 2 && mio === 2) { const s = relleno[b], r = $('#relleno').getBoundingClientRect(); punta(r.left + s[0], r.top + s[1]); } });
+  await animar(solo ? 500 : 950, p => { const b = Math.min(relleno.length - 1, Math.round(n * p)); pintarRelleno(hecho, b); hecho = b; if (oido.on && p < 1) oir(foto, 'colorear', solo ? .55 : .9); if (turno === 2 && mio === 2) { const s = relleno[b], r = $('#relleno').getBoundingClientRect(); punta(r.left + s[0], r.top + s[1]); } });
   if (mio === 2) pinta(C.grafito); if (alto && mio === 2) scrollTo({ top: F1.top + F1.espera + W * F1.viaje / (F1.T - W), behavior: quieta ? 'auto' : 'smooth' });
   if (alto && mio === 2 && !quieta) await new Promise(r => setTimeout(r, 450));
   await redactar([...document.querySelectorAll('#texto .escrito')], 4200, mio); if (turno === 2) turno = 0; pinta(C.azul); mover(); }
@@ -311,6 +323,13 @@ telefonos.forEach((t, i) => { const v = t.querySelector('video'), b = t.querySel
   b.addEventListener('click', async () => { if (activo === t && !v.paused) { v.pause(); return; } if (activo && activo !== t) soltar(activo); activo = t; if (!v.getAttribute('src')) v.src = v.dataset.src; v.muted = !suena; t.append(sonido); sonido.hidden = false; rotulo(); laminas[7 + i].colorear(); try { await v.play(); } catch { v.muted = true; suena = false; rotulo(); v.play().catch(() => {}); } }); });
 sonido.addEventListener('click', () => { suena = !suena; if (activo) activo.querySelector('video').muted = !suena; rotulo(); });
 const mirar = new IntersectionObserver(l => l.forEach(e => { if (!e.isIntersecting && activo === e.target) soltar(e.target); })); telefonos.forEach(t => mirar.observe(t));
+
+/* ---------- boton de sonido ---------- */
+oido.calla = () => suena && activo && !activo.querySelector('video').paused; // el video con voz manda
+{ const b = $('#oir'); b.addEventListener('click', async () => { const va = !oido.on; b.setAttribute('aria-pressed', va); oido.on = va; if (!va) { oido.ctx?.suspend(); return; }
+    try { await encender(); } catch { oido.on = false; b.setAttribute('aria-pressed', 'false'); return; }
+    if (oido.on) { const r = b.getBoundingClientRect(); animar(750, p => { if (p < 1) voz('escribir', .9, r.left); }); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) oido.ctx?.suspend(); }); }
 
 /* ---------- menu ---------- */
 const abre = $('.abre'), menu = $('#menu'), cerrar = () => { raiz.classList.remove('abierto'); abre.setAttribute('aria-expanded', 'false'); abre.setAttribute('aria-label', 'Abrir menú'); };
@@ -329,12 +348,12 @@ async function empezar() {
   history.scrollRestoration = 'manual'; rehacer(); let ancW = W, ancA = innerHeight;
   addEventListener('resize', () => { if (raiz.clientWidth === ancW && Math.abs(innerHeight - ancA) < 130) return; const p = scrollY / raiz.scrollHeight; ancW = raiz.clientWidth; ancA = innerHeight; rehacer(); pintarTitulo(0, largoTitulo()); scrollTo({ top: p * raiz.scrollHeight, behavior: 'instant' }); mover(); });
   raiz.classList.add('lista'); if (location.hash.length > 1) ir(location.hash.slice(1)); turno = 1; pinta(C.grafito); const T = largoTitulo(); let hecho = 0; const lleva = () => { if (turno === 1 && scrollY > 8) { turno = 0; pinta(C.azul); mover(); } return turno === 1; };
-  await animar(1900, p => { const b = T * p; pintarTitulo(hecho, b); hecho = b; let n = b; for (const t of titulo) { if (n < t.q.length) { if (lleva()) { pinta(t.c); punta(t.q[Math.floor(n)][0], t.q[Math.floor(n)][1]); } break; } n -= t.q.length; } });
+  await animar(1900, p => { const b = T * p; pintarTitulo(hecho, b); hecho = b; if (p < 1) voz('linea', .7, W * .25); let n = b; for (const t of titulo) { if (n < t.q.length) { if (lleva()) { pinta(t.c); punta(t.q[Math.floor(n)][0], t.q[Math.floor(n)][1]); } break; } n -= t.q.length; } });
   if (lleva()) pinta(C.grafito); await redactar([sub], 650, 1);
   let u = 0; const alternar = async (ms, f) => { u = 0; await animar(ms, p => { const t = performance.now(); if (p < 1 && t - u < 45) { if (lleva()) f(p, false); return; } u = t; f(p, true); }); };
-  await alternar(1000, (p, d) => { pLinea = p; if (d) dibujarHelice(0); if (lleva()) punta(...H.sitio(p * 1.12 - .06)); });
+  await alternar(1000, (p, d) => { pLinea = p; if (p < 1) voz('linea', .6, W * .7); if (d) dibujarHelice(0); if (lleva()) punta(...H.sitio(p * 1.12 - .06)); });
   const cajas = [C.azul, C.rojo, C.sol, C.verde, C.rosa, C.mar];
-  await alternar(1500, (p, d) => { pColor = p; if (d) dibujarHelice(0); if (lleva()) { pinta(cajas[Math.floor(p * 11.9) % 6]); const s = H.sitio(p * 1.12 - .06), k = Math.sin(p * 70) * H.g * .7; punta(s[0] + k, s[1] - k * .6); } });
+  await alternar(1500, (p, d) => { pColor = p; if (p < 1) voz('colorear', .75, W * .7); if (d) dibujarHelice(0); if (lleva()) { pinta(cajas[Math.floor(p * 11.9) % 6]); const s = H.sitio(p * 1.12 - .06), k = Math.sin(p * 70) * H.g * .7; punta(s[0] + k, s[1] - k * .6); } });
   intro = false; if (turno === 1) turno = 0; pinta(C.azul); mover(); }
 empezar();
 })();

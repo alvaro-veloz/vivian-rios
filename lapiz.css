@@ -113,9 +113,15 @@ ul { list-style: none; padding: 0; }
 .pie-datos nav { display: grid; } .pie-datos a { padding: 4px 0; }
 .pie a:hover, .menu a:hover, .menu a.aqui { color: var(--azul); }
 
-.menu { display: flex; gap: 2.4vw; font-size: 29px; -webkit-text-stroke: .4px; margin-left: auto; margin-right: 3vw; }
+.menu { display: flex; gap: 2.4vw; font-size: 29px; -webkit-text-stroke: .4px; margin-left: auto; margin-right: 1.8vw; }
 .menu a { padding: 8px 4px; } .abre { display: none; }
 main { transition: opacity .16s; } .salto main { opacity: 0; }
+
+.oir { position: relative; z-index: 2; display: flex; align-items: center; gap: 2px; margin-right: 1.8vw; padding: 4px; appearance: none; border: 0; background: none; font: inherit; font-size: 29px; -webkit-text-stroke: .4px; color: inherit; cursor: pointer; pointer-events: auto; -webkit-tap-highlight-color: transparent; }
+.oir svg { width: 46px; height: 46px; overflow: visible; } .oir path { fill: none; stroke: var(--grafito); stroke-width: 2.200; stroke-linecap: round; stroke-linejoin: round; } .oir .aro { display: none; }
+.oir .mina { transition: fill .25s; } .oir .onda { stroke: var(--azul); stroke-width: 2.800; stroke-dasharray: 1; stroke-dashoffset: 1; } .oir .tacha { stroke: var(--rojo); stroke-width: 2.800; stroke-dasharray: 1; transition: stroke-dashoffset .2s linear; }
+.oir[aria-pressed=true] .mina { fill: var(--sol); } .oir[aria-pressed=true] .tacha { stroke-dashoffset: 1; stroke: transparent; transition: stroke-dashoffset .2s linear, stroke 0s .2s; }
+.oir[aria-pressed=true] .onda { stroke-dashoffset: 0; transition: stroke-dashoffset .25s .15s linear; } .oir[aria-pressed=true] .onda + .onda { transition-delay: .4s; } .oir:hover span { color: var(--azul); }
 
 .escrito { -webkit-text-stroke: .35px; }
 h2.escrito, h3.escrito { -webkit-text-stroke: .9px; }
@@ -143,6 +149,8 @@ h2.escrito, h3.escrito { -webkit-text-stroke: .9px; }
   .abre { display: grid; place-items: center; width: 48px; height: 48px; margin: 0 -8px 0 8px; appearance: none; border: 0; background: none; pointer-events: auto; position: relative; }
   .abre svg { width: 32px; overflow: visible; } .abre path { fill: none; stroke: var(--grafito); stroke-width: 2.600; stroke-linecap: round; transform-origin: 17px 13px; transition: transform .25s, opacity .2s; }
   .agendar { margin-left: auto; }
+  .oir { position: fixed; right: 26px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); margin: 0; padding: 0; width: 52px; height: 52px; border-radius: 50%; background: var(--papel) var(--hoja); }
+  .oir svg { width: 52px; height: 52px; } .oir .aro { display: block; } .oir span { position: absolute; left: 50%; bottom: calc(100% + 2px); transform: translateX(-50%) rotate(-5deg); white-space: nowrap; font-size: 24px; transition: opacity .25s; } .bajo .oir span { opacity: 0; }
   .menu { position: fixed !important; inset: 0; margin: 0; flex-direction: column; justify-content: center; gap: 1.5svh; padding: 0 34px; font-size: min(14vw, 9svh); -webkit-text-stroke: .9px; background: var(--papel) var(--hoja); visibility: hidden; opacity: 0; transition: opacity .2s, visibility 0s .2s; pointer-events: auto; }
   .menu a { clip-path: inset(0 100% 0 0); transition: clip-path .35s linear; }
   .abierto .menu { visibility: visible; opacity: 1; transition: opacity .15s; } .abierto .menu a { clip-path: inset(0 0 0 0); } .abierto .menu a:nth-child(2) { transition-delay: .12s; } .abierto .menu a:nth-child(3) { transition-delay: .24s; } .abierto .menu a:nth-child(4) { transition-delay: .36s; }
@@ -151,5 +159,5 @@ h2.escrito, h3.escrito { -webkit-text-stroke: .9px; }
   .pista { font-size: calc(var(--t) * 1.6); }
   .lapiz { width: 132px; }
 }
-@media (prefers-reduced-motion: reduce) { .toque path { animation: none; opacity: 1; transform: scale(1); } .lapiz { display: none; } }
+@media (prefers-reduced-motion: reduce) { .oir { display: none; } .toque path { animation: none; opacity: 1; transform: scale(1); } .lapiz { display: none; } }
 @media (max-width: 380px) { .marca { font-size: 28px; } .agendar { min-width: 132px; height: 46px; font-size: 24px; } }
