@@ -167,7 +167,8 @@ class Dibujo {
     this.color = d.color.map(([p, c], i) => { const P = m(p), l = P.map(q => q[1]), t = Math.max(...l) - Math.min(...l), paso = lim(6, 15, t * .075); return hoja.suma({ q: garabato(P, paso, -.75, i + 3), w: paso * .82, fibras: 4, base: c, color: C[c], fuerza: .6, bajo: true, afila: 0, semilla: i * 5 }); });
     if (g !== undefined) { for (const t of [...this.extra, ...this.color]) t.hecho = t.q.length - 1; this.tinta(g); } }
   tinta(g) { for (const t of this.color) t.color = C[RUEDA[(RUEDA.indexOf(t.base) + g) % 6]]; }
-  async hacer() { if (memoria.has(this.id)) return; memoria.set(this.id, 0); const x = () => this.x?.(); if (this.extra.length) await recorrer(this.hoja, this.extra, 900, 'escribir', x); await recorrer(this.hoja, this.color, 800, 'colorear', x); }
+  // las fotos del consultorio se enmarcan y colorean en silencio
+  async hacer() { if (memoria.has(this.id)) return; memoria.set(this.id, 0); const x = () => this.x?.(); if (this.extra.length) await recorrer(this.hoja, this.extra, 900, this.lamina ? '' : 'escribir', x); await recorrer(this.hoja, this.color, 800, 'colorear', x); }
   async otro() { if (!memoria.has(this.id) || this.ocupado) return; this.ocupado = true; const g = memoria.get(this.id) + 1; memoria.set(this.id, g); for (const t of this.color) t.hecho = 0; this.tinta(g); for (const t of this.color) this.hoja.borra(t.lim); await recorrer(this.hoja, this.color, 700, 'colorear', () => this.x?.()); this.ocupado = false; }
 }
 
@@ -178,7 +179,7 @@ class Lamina {
     const w = Math.round(this.el.offsetWidth * Math.min(devicePixelRatio || 1, 1.5)), h = Math.round(w * this.el.offsetHeight / this.el.offsetWidth); const b = new Image(); b.src = this.img.getAttribute('src').replace('lapiz-foto', 'boceto-foto').replace('assets/video', 'assets/boceto-video'); try { await b.decode(); } catch { this.el.classList.add('color'); this.fin = true; return; }
     this.k = document.createElement('canvas'); this.k.width = w; this.k.height = h; const x = this.k.getContext('2d'); x.fillStyle = '#f6f5f0'; x.fillRect(0, 0, w, h); x.globalCompositeOperation = 'multiply'; x.drawImage(b, 0, 0, w, h); x.globalCompositeOperation = 'source-over'; x.fillStyle = x.createPattern(teselas.grano ||= mosaico('#f6f5f0', .08, -1.05), 'repeat'); x.fillRect(0, 0, w, h); this.img.after(this.k); })(); }
   async colorear() { if (this.va) return this.va; return this.va = (async () => { await this.preparar(); if (this.fin) return; const { k } = this, w = k.width, h = k.height, x = k.getContext('2d'), paso = w / 6.5, q = garabato([[-paso, -paso], [w + paso, -paso], [w + paso, h + paso], [-paso, h + paso]], paso, -.8, 5), t = x.createPattern(this.img, 'no-repeat'); t.setTransform(new DOMMatrix().scale(w / this.img.naturalWidth, h / this.img.naturalHeight)); let a = 0;
-    await animar(1000, p => { const b = Math.round((q.length - 1) * p); trazar(x, q, a, b, { w: paso * .74, fibras: 7, tinta: t }); a = b; if (oido.on && p < 1) oir(this.el, 'colorear', .72); });
+    await animar(1000, p => { const b = Math.round((q.length - 1) * p); trazar(x, q, a, b, { w: paso * .74, fibras: 7, tinta: t }); a = b; if (oido.on && p < 1 && this.el.matches('.telefono')) oir(this.el, 'colorear', .72); });
     this.el.classList.add('color'); this.fin = true; setTimeout(() => { k.width = 0; k.remove(); this.k = null; }, 900); })(); }
 }
 
