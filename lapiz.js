@@ -13,7 +13,12 @@ function voz(tipo, f, x = W / 2) { if (!oido.on || !oido.v || document.hidden ||
   v.r.setTargetAtTime(.84 + .18 * f, t, .06); v.f.setTargetAtTime(1800 + 2900 * f, t, .06); v.p.setTargetAtTime(lim(-.5, .5, (x / W - .5) * .9), t, .06);
   clearTimeout(oido.z); oido.z = setTimeout(() => ctx.suspend(), 2500); }
 const oir = (e, tipo, f) => { const r = e.getBoundingClientRect(); if (r.right > 0 && r.left < W && r.bottom > 0 && r.top < innerHeight) voz(tipo, f, (r.left + r.right) / 2); }; // lo que no se ve no suena
-async function encender() { const ctx = oido.ctx ||= new AudioContext(); ctx.resume(); if (oido.v) return; const v = {};
+let mudo; // el iPhone en silencio calla Web Audio pero no los videos: al encender se pide el mismo permiso que ellos
+function sesion(va) { const n = navigator; if (n.audioSession) { try { n.audioSession.type = va ? 'playback' : 'auto'; } catch {} return; }
+  if (!/iP(hone|ad|od)/.test(n.userAgent) && !(n.platform === 'MacIntel' && n.maxTouchPoints > 1)) return; if (!va) { mudo?.pause(); return; }
+  if (!mudo) { const b = new Uint8Array(4044).fill(128), d = new DataView(b.buffer), t = (i, s) => [...s].forEach((c, j) => b[i + j] = c.charCodeAt()); t(0, 'RIFF'); d.setUint32(4, 4036, true); t(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, 8000, true); d.setUint32(28, 8000, true); d.setUint16(32, 1, true); d.setUint16(34, 8, true); t(36, 'data'); d.setUint32(40, 4000, true); mudo = new Audio(URL.createObjectURL(new Blob([b], { type: 'audio/wav' }))); mudo.loop = true; }
+  mudo.play().catch(() => {}); }
+async function encender() { sesion(true); const ctx = oido.ctx ||= new AudioContext(); ctx.resume(); if (oido.v) return; const v = {};
   await Promise.all(Object.entries(VOCES).map(async ([n, [, dura]]) => { const r = await fetch(`assets/sonidos/${n}.mp3`); if (!r.ok) throw r.status; const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), p = ctx.createStereoPanner(); s.buffer = await ctx.decodeAudioData(await r.arrayBuffer());
     s.loop = true; s.loopStart = .13; s.loopEnd = .13 + dura; f.type = 'lowpass'; f.Q.value = .4; g.gain.value = 0; s.connect(f).connect(g).connect(p).connect(ctx.destination); s.start(0, Math.random() * dura); v[n] = { t: 0, g: g.gain, r: s.playbackRate, f: f.frequency, p: p.pan }; })); oido.v = v; }
 
@@ -327,10 +332,10 @@ const mirar = new IntersectionObserver(l => l.forEach(e => { if (!e.isIntersecti
 
 /* ---------- boton de sonido ---------- */
 oido.calla = () => suena && activo && !activo.querySelector('video').paused; // el video con voz manda
-{ const b = $('#oir'); b.addEventListener('click', async () => { const va = !oido.on; b.setAttribute('aria-pressed', va); oido.on = va; if (!va) { oido.ctx?.suspend(); return; }
-    try { await encender(); } catch { oido.on = false; b.setAttribute('aria-pressed', 'false'); return; }
+{ const b = $('#oir'); b.addEventListener('click', async () => { const va = !oido.on; b.setAttribute('aria-pressed', va); oido.on = va; if (!va) { oido.ctx?.suspend(); sesion(false); return; }
+    try { await encender(); } catch { oido.on = false; sesion(false); b.setAttribute('aria-pressed', 'false'); return; }
     if (oido.on) { const r = b.getBoundingClientRect(); animar(750, p => { if (p < 1) voz('escribir', .9, r.left); }); } });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) oido.ctx?.suspend(); }); }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { oido.ctx?.suspend(); mudo?.pause(); } else if (oido.on) sesion(true); }); }
 
 /* ---------- menu ---------- */
 const abre = $('.abre'), menu = $('#menu'), cerrar = () => { raiz.classList.remove('abierto'); abre.setAttribute('aria-expanded', 'false'); abre.setAttribute('aria-label', 'Abrir menú'); };
